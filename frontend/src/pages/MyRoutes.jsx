@@ -1,80 +1,68 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { MessageCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { MessageCircle, ChevronDown, ChevronUp, MapPin, Navigation, Navigation2, CheckCircle, Package, Route, Inbox, ArrowRight, Clock } from 'lucide-react';
 import ChatWindow from '../components/ChatWindow';
 import CarrierNotifications from '../components/CarrierNotifications';
-import GlareHover from '../components/GlareHover';
 import LocationService from '../services/LocationService';
+
+const statusConfig = {
+    REQUESTED: { color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', label: 'Pending', dot: '#f59e0b' },
+    ACCEPTED: { color: '#6366f1', bg: 'rgba(99,102,241,0.15)', label: 'Accepted', dot: '#6366f1' },
+    PICKED_UP: { color: '#8b5cf6', bg: 'rgba(139,92,246,0.15)', label: 'In Transit', dot: '#8b5cf6' },
+    DELIVERED: { color: '#10b981', bg: 'rgba(16,185,129,0.15)', label: 'Delivered', dot: '#10b981' },
+    CANCELLED: { color: '#6b7280', bg: 'rgba(107,114,128,0.15)', label: 'Cancelled', dot: '#6b7280' },
+    DECLINED: { color: '#ef4444', bg: 'rgba(239,68,68,0.15)', label: 'Declined', dot: '#ef4444' },
+};
 
 export default function MyRoutes() {
     const [routes, setRoutes] = useState([]);
-    const [requests, setRequests] = useState([]); // All requests received for my routes
-    const [activeChat, setActiveChat] = useState(null); // { requestId, title }
+    const [requests, setRequests] = useState([]);
+    const [activeChat, setActiveChat] = useState(null);
     const [expandedRoute, setExpandedRoute] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [activeTracking, setActiveTracking] = useState({}); // { requestId: watchId }
+    const [activeTracking, setActiveTracking] = useState({});
     const [wakeLock, setWakeLock] = useState(null);
+    const [activeTab, setActiveTab] = useState('routes'); // 'routes' | 'inbox'
 
     useEffect(() => {
         LocationService.connect();
-        return () => {
-            LocationService.disconnect();
-        };
-    }, []); // Only connect once on mount
+        return () => LocationService.disconnect();
+    }, []);
 
     useEffect(() => {
-        return () => {
-            if (wakeLock) {
-                wakeLock.release().catch(console.error);
-            }
-        };
-    }, [wakeLock]); // Cleanup specific wake lock on change or unmount
+        return () => { if (wakeLock) wakeLock.release().catch(console.error); };
+    }, [wakeLock]);
 
     const requestWakeLock = async () => {
         if ('wakeLock' in navigator) {
-            try {
-                const lock = await navigator.wakeLock.request('screen');
-                setWakeLock(lock);
-                console.log('Wake Lock acquired');
-            } catch (err) {
-                console.error(`${err.name}, ${err.message}`);
-            }
+            try { const lock = await navigator.wakeLock.request('screen'); setWakeLock(lock); } catch { }
         }
     };
 
     const releaseWakeLock = async () => {
-        if (wakeLock) {
-            await wakeLock.release();
-            setWakeLock(null);
-            console.log('Wake Lock released');
-        }
+        if (wakeLock) { await wakeLock.release(); setWakeLock(null); }
     };
 
-    // Re-acquire wake lock if tab becomes visible again and tracking is active
     useEffect(() => {
         const handleVisibilityChange = async () => {
-            if (Object.keys(activeTracking).length > 0 && document.visibilityState === 'visible') {
-                await requestWakeLock();
-            }
+            if (Object.keys(activeTracking).length > 0 && document.visibilityState === 'visible') await requestWakeLock();
         };
         document.addEventListener('visibilitychange', handleVisibilityChange);
         return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
     }, [activeTracking]);
 
-    useEffect(() => {
-        fetchData();
-    }, []);
+    useEffect(() => { fetchData(); }, []);
 
     const fetchData = async () => {
         try {
-            const routesRes = await axios.get('http://localhost:8080/api/routes/my');
+            const [routesRes, requestsRes] = await Promise.all([
+                axios.get('http://localhost:8080/api/routes/my'),
+                axios.get('http://localhost:8080/api/requests/received')
+            ]);
             setRoutes(routesRes.data);
-
-            const requestsRes = await axios.get('http://localhost:8080/api/requests/received');
             setRequests(requestsRes.data);
         } catch (error) {
-            console.error("Error fetching my routes/requests:", error);
-            alert("Error loading data. Check console.");
+            console.error('Error fetching data:', error);
         } finally {
             setLoading(false);
         }
@@ -83,22 +71,16 @@ export default function MyRoutes() {
     const updateStatus = async (requestId, newStatus) => {
         try {
             await axios.put(`http://localhost:8080/api/requests/${requestId}/update-status`, { status: newStatus });
-            if (newStatus === 'DELIVERED') {
-                stopSharing(requestId);
-            }
-            fetchData(); // Refresh to show new status
-        } catch (error) {
-            alert('Failed to update status');
-        }
+            if (newStatus === 'DELIVERED') stopSharing(requestId);
+            fetchData();
+        } catch { alert('Failed to update status'); }
     };
 
     const toggleTracking = async (requestId) => {
         if (activeTracking[requestId]) {
             stopSharing(requestId);
         } else {
-            if (Object.keys(activeTracking).length === 0) {
-                await requestWakeLock();
-            }
+            if (Object.keys(activeTracking).length === 0) await requestWakeLock();
             const watchId = LocationService.startTracking(requestId);
             setActiveTracking(prev => ({ ...prev, [requestId]: watchId }));
         }
@@ -108,135 +90,268 @@ export default function MyRoutes() {
         const watchId = activeTracking[requestId];
         if (watchId) {
             LocationService.stopTracking(watchId);
-            const updatedTracking = { ...activeTracking };
-            delete updatedTracking[requestId];
-            setActiveTracking(updatedTracking);
-
-            if (Object.keys(updatedTracking).length === 0) {
-                await releaseWakeLock();
-            }
+            const updated = { ...activeTracking };
+            delete updated[requestId];
+            setActiveTracking(updated);
+            if (Object.keys(updated).length === 0) await releaseWakeLock();
         }
     };
 
     const pendingRequests = requests.filter(r => r.status === 'REQUESTED');
 
-    if (loading) return <div className="container" style={{ padding: '2rem' }}>Loading...</div>;
+    if (loading) return (
+        <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ textAlign: 'center' }}>
+                <div style={{ width: '40px', height: '40px', border: '3px solid rgba(16,185,129,0.3)', borderTop: '3px solid #10b981', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+                <p style={{ color: 'rgba(255,255,255,0.5)' }}>Loading your routes...</p>
+            </div>
+        </div>
+    );
 
     return (
-        <div className="container" style={{ padding: '2rem 1rem' }}>
-            {/* Inbox Section - Separated Component */}
-            {/* Inbox Section - Separated Component */}
-            <div style={{ border: '2px solid red', padding: '10px', marginBottom: '20px' }}>
-                <h3>Debug: Inbox Container</h3>
-                <CarrierNotifications
-                    requests={pendingRequests}
-                    routes={routes}
-                    onChatStart={(req) => setActiveChat({ requestId: req.id, title: `Chat with ${req.senderName}` })}
-                    onStatusUpdate={updateStatus}
-                />
-            </div>
+        <div style={{ minHeight: '100vh', padding: '2rem 1rem', background: 'transparent' }}>
+            <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+                {/* Header */}
+                <div style={{ marginBottom: '2rem' }}>
+                    <div style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+                        background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)',
+                        borderRadius: '50px', padding: '0.4rem 1rem', marginBottom: '1rem'
+                    }}>
+                        <Route size={14} style={{ color: '#6ee7b7' }} />
+                        <span style={{ fontSize: '0.8rem', color: '#6ee7b7', fontWeight: '600' }}>CARRIER DASHBOARD</span>
+                    </div>
+                    <h1 style={{ fontSize: '2rem', fontWeight: '800', color: '#fff', marginBottom: '0.25rem' }}>My Routes</h1>
+                    <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.95rem' }}>
+                        {routes.length} route{routes.length !== 1 ? 's' : ''} posted • {pendingRequests.length} pending request{pendingRequests.length !== 1 ? 's' : ''}
+                    </p>
+                </div>
 
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '1.5rem' }}>My Posted Routes</h2>
+                {/* Tabs */}
+                <div style={{ display: 'flex', gap: '0.25rem', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', padding: '0.3rem', marginBottom: '1.5rem', width: 'fit-content' }}>
+                    {[
+                        { key: 'routes', label: 'My Routes', icon: Route, count: routes.length },
+                        { key: 'inbox', label: 'Inbox', icon: Inbox, count: pendingRequests.length }
+                    ].map(({ key, label, icon: Icon, count }) => (
+                        <button key={key} onClick={() => setActiveTab(key)} style={{
+                            padding: '0.5rem 1.25rem', borderRadius: '9px', cursor: 'pointer',
+                            background: activeTab === key ? 'rgba(16,185,129,0.2)' : 'transparent',
+                            border: activeTab === key ? '1px solid rgba(16,185,129,0.35)' : '1px solid transparent',
+                            color: activeTab === key ? '#6ee7b7' : 'rgba(255,255,255,0.4)',
+                            fontWeight: '600', fontSize: '0.875rem', transition: 'all 0.2s',
+                            display: 'flex', alignItems: 'center', gap: '0.5rem'
+                        }}>
+                            <Icon size={14} />
+                            {label}
+                            {count > 0 && (
+                                <span style={{
+                                    background: activeTab === key ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.1)',
+                                    color: activeTab === key ? '#6ee7b7' : 'rgba(255,255,255,0.5)',
+                                    fontSize: '0.7rem', fontWeight: '700', padding: '0.1rem 0.4rem', borderRadius: '6px'
+                                }}>{count}</span>
+                            )}
+                        </button>
+                    ))}
+                </div>
 
-            {routes.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>You haven't posted any routes yet.</div>
-            ) : (
-                <div style={{ display: 'grid', gap: '1rem' }}>
-                    {routes.map(route => {
-                        const routeRequests = requests.filter(r => r.routeId === route.id && r.status !== 'REQUESTED'); // Hide pending ones from here to avoid duplication? Or keep them? Let's hide pending to keep inbox clean.
-                        // Actually, user might want to see them in context too. But "Inbox" implies they are new. 
-                        // Let's filter out REQUESTED from the main list so they only appear in Inbox. 
-                        const activeRequests = routeRequests;
-                        const isExpanded = expandedRoute === route.id;
+                {/* Inbox Tab */}
+                {activeTab === 'inbox' && (
+                    <div>
+                        {pendingRequests.length === 0 ? (
+                            <div style={{
+                                textAlign: 'center', padding: '4rem 2rem',
+                                background: 'rgba(255,255,255,0.02)', borderRadius: '20px',
+                                border: '1px dashed rgba(255,255,255,0.1)'
+                            }}>
+                                <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📬</div>
+                                <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: '1rem' }}>No pending requests.</p>
+                                <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.875rem', marginTop: '0.5rem' }}>New parcel requests will appear here.</p>
+                            </div>
+                        ) : (
+                            <CarrierNotifications
+                                requests={pendingRequests}
+                                routes={routes}
+                                onChatStart={(req) => setActiveChat({ requestId: req.id, title: `Chat with ${req.senderName}` })}
+                                onStatusUpdate={updateStatus}
+                            />
+                        )}
+                    </div>
+                )}
 
-                        return (
-                            <div key={route.id} className="card">
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <div>
-                                        <h3 style={{ fontWeight: '600', fontSize: '1.1rem' }}>{route.originCity} ➝ {route.destinationCity}</h3>
-                                        <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-                                            {new Date(route.travelDate).toLocaleDateString()} • {route.vehicleType}
-                                        </p>
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                                        <span style={{ fontSize: '0.875rem', fontWeight: '500', color: 'var(--text-muted)' }}>
-                                            {activeRequests.length} Active Requests
-                                        </span>
-                                        <button
-                                            onClick={() => setExpandedRoute(isExpanded ? null : route.id)}
-                                            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0.25rem' }}
-                                        >
-                                            {isExpanded ? <ChevronUp /> : <ChevronDown />}
-                                        </button>
-                                    </div>
-                                </div>
+                {/* Routes Tab */}
+                {activeTab === 'routes' && (
+                    <div>
+                        {routes.length === 0 ? (
+                            <div style={{
+                                textAlign: 'center', padding: '4rem 2rem',
+                                background: 'rgba(255,255,255,0.02)', borderRadius: '20px',
+                                border: '1px dashed rgba(255,255,255,0.1)'
+                            }}>
+                                <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🗺️</div>
+                                <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: '1rem' }}>You haven't posted any routes yet.</p>
+                                <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.875rem', marginTop: '0.5rem' }}>Post a route to start earning by carrying parcels.</p>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'grid', gap: '1rem' }}>
+                                {routes.map(route => {
+                                    const routeRequests = requests.filter(r => r.routeId === route.id && r.status !== 'REQUESTED');
+                                    const isExpanded = expandedRoute === route.id;
+                                    const activeReqs = routeRequests.filter(r => ['ACCEPTED', 'PICKED_UP'].includes(r.status));
+                                    const deliveredCount = routeRequests.filter(r => r.status === 'DELIVERED').length;
 
-                                {isExpanded && (
-                                    <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-                                        {activeRequests.length === 0 ? (
-                                            <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>No active requests (accepted/delivered) for this route.</p>
-                                        ) : (
-                                            <div style={{ display: 'grid', gap: '0.75rem' }}>
-                                                {activeRequests.map(req => (
-                                                    <div key={req.id} style={{
-                                                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                                                        backgroundColor: '#f9fafb', padding: '0.75rem', borderRadius: '0.5rem'
-                                                    }}>
-                                                        <div>
-                                                            <div style={{ fontWeight: '500', fontSize: '0.9rem' }}>{req.senderName}</div>
-                                                            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{req.parcelDescription}</div>
-                                                            <div style={{ fontSize: '0.75rem', fontWeight: '600', marginTop: '0.25rem' }}>Status: {req.status}</div>
+                                    return (
+                                        <div key={route.id} style={{
+                                            background: 'rgba(255,255,255,0.04)', backdropFilter: 'blur(20px)',
+                                            border: isExpanded ? '1px solid rgba(16,185,129,0.25)' : '1px solid rgba(255,255,255,0.08)',
+                                            borderRadius: '16px', overflow: 'hidden', transition: 'all 0.3s'
+                                        }}>
+                                            {/* Route header */}
+                                            <div style={{ padding: '1.25rem' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+                                                    <div style={{ flex: 1 }}>
+                                                        {/* Route visual */}
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                                <MapPin size={14} style={{ color: '#10b981' }} />
+                                                                <span style={{ fontWeight: '700', color: '#fff', fontSize: '1rem' }}>{route.originCity}</span>
+                                                            </div>
+                                                            <div style={{ flex: 1, maxWidth: '80px', height: '2px', background: 'linear-gradient(90deg, #10b981, #6ee7b7)', borderRadius: '2px', position: 'relative' }}>
+                                                                <ArrowRight size={12} style={{ position: 'absolute', right: -6, top: -5, color: '#6ee7b7' }} />
+                                                            </div>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                                <MapPin size={14} style={{ color: '#6ee7b7' }} />
+                                                                <span style={{ fontWeight: '700', color: '#fff', fontSize: '1rem' }}>{route.destinationCity}</span>
+                                                            </div>
                                                         </div>
-                                                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                            {req.status === 'ACCEPTED' && (
-                                                                <button onClick={() => updateStatus(req.id, 'PICKED_UP')} className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}>Pickup</button>
-                                                            )}
-                                                            {req.status === 'PICKED_UP' && (
-                                                                <button onClick={() => updateStatus(req.id, 'DELIVERED')} className="btn btn-primary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}>Deliver</button>
-                                                            )}
-
-                                                            {(req.status === 'ACCEPTED' || req.status === 'PICKED_UP') && (
-                                                                <button
-                                                                    onClick={() => toggleTracking(req.id)}
-                                                                    className={`btn ${activeTracking[req.id] ? 'btn-danger' : 'btn-outline'}`}
-                                                                    style={{
-                                                                        padding: '0.25rem 0.5rem',
-                                                                        fontSize: '0.75rem',
-                                                                        backgroundColor: activeTracking[req.id] ? '#ef4444' : 'transparent',
-                                                                        color: activeTracking[req.id] ? 'white' : 'inherit'
-                                                                    }}
-                                                                >
-                                                                    {activeTracking[req.id] ? 'Stop Sharing' : 'Share Location'}
-                                                                </button>
-                                                            )}
-
-                                                            <GlareHover
-                                                                as="button"
-                                                                onClick={() => setActiveChat({ requestId: req.id, title: `Chat with ${req.senderName}` })}
-                                                                className="btn btn-outline"
-                                                                style={{ padding: '0.25rem 0.5rem' }}
-                                                            >
-                                                                <MessageCircle size={16} />
-                                                            </GlareHover>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                                                <Clock size={12} style={{ color: 'rgba(255,255,255,0.4)' }} />
+                                                                <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.4)' }}>
+                                                                    {new Date(route.travelDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                                </span>
+                                                            </div>
+                                                            <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.3)' }}>•</span>
+                                                            <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.4)' }}>{route.vehicleType}</span>
+                                                            <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.3)' }}>•</span>
+                                                            <span style={{ fontSize: '0.75rem', color: '#a5b4fc', background: 'rgba(99,102,241,0.15)', padding: '0.1rem 0.5rem', borderRadius: '6px' }}>
+                                                                {route.capacity?.replace(' (', ' • ')?.replace(')', '') || route.capacity}
+                                                            </span>
                                                         </div>
                                                     </div>
-                                                ))}
+
+                                                    {/* Stats */}
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                        {activeReqs.length > 0 && (
+                                                            <div style={{ textAlign: 'center', padding: '0.4rem 0.75rem', background: 'rgba(16,185,129,0.15)', borderRadius: '10px', border: '1px solid rgba(16,185,129,0.2)' }}>
+                                                                <div style={{ fontSize: '1rem', fontWeight: '800', color: '#10b981' }}>{activeReqs.length}</div>
+                                                                <div style={{ fontSize: '0.65rem', color: 'rgba(16,185,129,0.7)' }}>Active</div>
+                                                            </div>
+                                                        )}
+                                                        {deliveredCount > 0 && (
+                                                            <div style={{ textAlign: 'center', padding: '0.4rem 0.75rem', background: 'rgba(99,102,241,0.15)', borderRadius: '10px', border: '1px solid rgba(99,102,241,0.2)' }}>
+                                                                <div style={{ fontSize: '1rem', fontWeight: '800', color: '#a5b4fc' }}>{deliveredCount}</div>
+                                                                <div style={{ fontSize: '0.65rem', color: 'rgba(165,180,252,0.7)' }}>Done</div>
+                                                            </div>
+                                                        )}
+                                                        <button
+                                                            onClick={() => setExpandedRoute(isExpanded ? null : route.id)}
+                                                            style={{
+                                                                background: isExpanded ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.06)',
+                                                                border: isExpanded ? '1px solid rgba(16,185,129,0.3)' : '1px solid rgba(255,255,255,0.1)',
+                                                                borderRadius: '10px', padding: '0.5rem 0.75rem',
+                                                                cursor: 'pointer', color: isExpanded ? '#6ee7b7' : 'rgba(255,255,255,0.5)',
+                                                                display: 'flex', alignItems: 'center', gap: '0.3rem',
+                                                                fontSize: '0.8rem', fontWeight: '600', transition: 'all 0.2s'
+                                                            }}
+                                                        >
+                                                            {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                                            {routeRequests.length > 0 ? `${routeRequests.length} request${routeRequests.length !== 1 ? 's' : ''}` : 'Details'}
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </div>
-                                        )}
-                                    </div>
-                                )}
+
+                                            {/* Expanded requests */}
+                                            {isExpanded && (
+                                                <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', padding: '1.25rem', background: 'rgba(0,0,0,0.15)' }}>
+                                                    {routeRequests.length === 0 ? (
+                                                        <p style={{ fontSize: '0.875rem', color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: '1rem' }}>
+                                                            No accepted or active requests for this route.
+                                                        </p>
+                                                    ) : (
+                                                        <div style={{ display: 'grid', gap: '0.75rem' }}>
+                                                            {routeRequests.map(req => {
+                                                                const cfg = statusConfig[req.status] || statusConfig.CANCELLED;
+                                                                return (
+                                                                    <div key={req.id} style={{
+                                                                        background: 'rgba(255,255,255,0.03)', borderRadius: '12px', padding: '1rem',
+                                                                        border: `1px solid ${cfg.color}25`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap'
+                                                                    }}>
+                                                                        <div>
+                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem' }}>
+                                                                                <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: cfg.dot }} />
+                                                                                <span style={{ fontWeight: '700', color: '#fff', fontSize: '0.9rem' }}>{req.senderName}</span>
+                                                                                <span style={{ fontSize: '0.7rem', fontWeight: '600', color: cfg.color, background: cfg.bg, padding: '0.1rem 0.45rem', borderRadius: '6px' }}>
+                                                                                    {cfg.label}
+                                                                                </span>
+                                                                            </div>
+                                                                            <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.4)' }}>📦 {req.parcelDescription}</p>
+                                                                        </div>
+                                                                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                                            {req.status === 'ACCEPTED' && (
+                                                                                <button onClick={() => updateStatus(req.id, 'PICKED_UP')} style={{
+                                                                                    padding: '0.4rem 0.875rem', borderRadius: '8px',
+                                                                                    background: 'rgba(139,92,246,0.2)', border: '1px solid rgba(139,92,246,0.4)',
+                                                                                    color: '#c4b5fd', cursor: 'pointer', fontWeight: '600', fontSize: '0.8rem', transition: 'all 0.2s'
+                                                                                }}>📦 Pickup</button>
+                                                                            )}
+                                                                            {req.status === 'PICKED_UP' && (
+                                                                                <button onClick={() => updateStatus(req.id, 'DELIVERED')} style={{
+                                                                                    padding: '0.4rem 0.875rem', borderRadius: '8px',
+                                                                                    background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.4)',
+                                                                                    color: '#6ee7b7', cursor: 'pointer', fontWeight: '600', fontSize: '0.8rem', transition: 'all 0.2s'
+                                                                                }}>✅ Delivered</button>
+                                                                            )}
+                                                                            {(req.status === 'ACCEPTED' || req.status === 'PICKED_UP') && (
+                                                                                <button onClick={() => toggleTracking(req.id)} style={{
+                                                                                    padding: '0.4rem 0.875rem', borderRadius: '8px',
+                                                                                    background: activeTracking[req.id] ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.06)',
+                                                                                    border: activeTracking[req.id] ? '1px solid rgba(239,68,68,0.4)' : '1px solid rgba(255,255,255,0.1)',
+                                                                                    color: activeTracking[req.id] ? '#fca5a5' : 'rgba(255,255,255,0.5)',
+                                                                                    cursor: 'pointer', fontWeight: '600', fontSize: '0.8rem',
+                                                                                    display: 'flex', alignItems: 'center', gap: '0.3rem', transition: 'all 0.2s'
+                                                                                }}>
+                                                                                    <Navigation2 size={12} />
+                                                                                    {activeTracking[req.id] ? 'Stop' : 'Share Location'}
+                                                                                </button>
+                                                                            )}
+                                                                            <button onClick={() => setActiveChat({ requestId: req.id, title: `Chat with ${req.senderName}` })} style={{
+                                                                                padding: '0.4rem 0.75rem', borderRadius: '8px',
+                                                                                background: 'rgba(99,102,241,0.15)', border: '1px solid rgba(99,102,241,0.3)',
+                                                                                color: '#a5b4fc', cursor: 'pointer', transition: 'all 0.2s',
+                                                                                display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.8rem', fontWeight: '600'
+                                                                            }}>
+                                                                                <MessageCircle size={13} /> Chat
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        );
-                    })}
-                </div>
-            )}
+                        )}
+                    </div>
+                )}
+            </div>
 
             {activeChat && (
-                <ChatWindow
-                    requestId={activeChat.requestId}
-                    title={activeChat.title}
-                    onClose={() => setActiveChat(null)}
-                />
+                <ChatWindow requestId={activeChat.requestId} title={activeChat.title} onClose={() => setActiveChat(null)} />
             )}
         </div>
     );

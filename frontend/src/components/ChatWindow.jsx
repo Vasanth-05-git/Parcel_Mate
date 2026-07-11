@@ -79,7 +79,7 @@ export default function ChatWindow({ requestId, onClose, title }) {
                             alignSelf: isMe ? 'flex-end' : 'flex-start',
                             maxWidth: '80%',
                             backgroundColor: isMe ? 'var(--primary-color)' : 'white',
-                            color: isMe ? 'white' : 'var(--text-main)',
+                            color: isMe ? 'white' : '#111111',
                             padding: '0.5rem 0.75rem',
                             borderRadius: '0.5rem',
                             borderBottomRightRadius: isMe ? 0 : '0.5rem',

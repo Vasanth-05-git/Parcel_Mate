@@ -59,7 +59,7 @@ public class ParcelController {
 
         // 1. Find all routes by this user
         List<Route> myRoutes = routeRepository.findByTravellerId(user.getId());
-        List<String> routeIds = myRoutes.stream().map(Route::getId).collect(Collectors.toList());
+        List<String> routeIds = myRoutes.stream().map(route -> route.getId()).collect(Collectors.toList());
 
         System.out.println("User: " + user.getEmail() + " has " + myRoutes.size() + " routes.");
         System.out.println("Route IDs: " + routeIds);

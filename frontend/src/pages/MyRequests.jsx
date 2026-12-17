@@ -73,17 +73,18 @@ export default function MyRequests() {
         return () => { if (subscription) subscription.unsubscribe(); };
     }, [trackingRequestId]);
 
+    const fetchRequests = async () => {
+        try {
+            const res = await axios.get('http://localhost:8080/api/requests/sent');
+            setRequests(res.data);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
-        const fetchRequests = async () => {
-            try {
-                const res = await axios.get('http://localhost:8080/api/requests/sent');
-                setRequests(res.data);
-            } catch (error) {
-                console.error(error);
-            } finally {
-                setLoading(false);
-            }
-        };
         fetchRequests();
     }, []);
 
@@ -230,6 +231,36 @@ export default function MyRequests() {
                                                 }}>
                                                     📦 {req.parcelDescription}
                                                 </p>
+
+                                                {/* Two-step OTP display for Sender */}
+                                                {req.status === 'ACCEPTED' && req.pickupOtp && (
+                                                    <div style={{
+                                                        marginTop: '0.6rem', padding: '0.55rem 0.85rem', borderRadius: '10px',
+                                                        background: 'rgba(139,92,246,0.15)', border: '1px solid rgba(139,92,246,0.35)',
+                                                        display: 'inline-flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap'
+                                                    }}>
+                                                        <span style={{ fontSize: '0.8rem', color: '#c4b5fd', fontWeight: '600' }}>
+                                                            🔐 Pickup OTP (share with carrier to approve pickup):
+                                                        </span>
+                                                        <span style={{ fontSize: '1rem', fontWeight: '800', color: '#fff', letterSpacing: '0.15em' }}>
+                                                            {req.pickupOtp}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                {req.status === 'PICKED_UP' && req.deliveryOtp && (
+                                                    <div style={{
+                                                        marginTop: '0.6rem', padding: '0.55rem 0.85rem', borderRadius: '10px',
+                                                        background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.35)',
+                                                        display: 'inline-flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap'
+                                                    }}>
+                                                        <span style={{ fontSize: '0.8rem', color: '#6ee7b7', fontWeight: '600' }}>
+                                                            🔐 Delivery OTP (share with recipient/carrier at handover):
+                                                        </span>
+                                                        <span style={{ fontSize: '1rem', fontWeight: '800', color: '#fff', letterSpacing: '0.15em' }}>
+                                                            {req.deliveryOtp}
+                                                        </span>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             {/* Right: Actions */}
@@ -260,14 +291,25 @@ export default function MyRequests() {
 
                                                 {/* Rate */}
                                                 {req.status === 'DELIVERED' && (
-                                                    <button onClick={() => setReviewModal({ targetUserId: req.travellerId, targetUserName: req.travellerName || 'Carrier' })} style={{
-                                                        padding: '0.5rem 0.875rem', borderRadius: '10px',
-                                                        background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.3)',
-                                                        color: '#fcd34d', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem',
-                                                        fontSize: '0.8rem', fontWeight: '600', transition: 'all 0.2s'
-                                                    }}>
-                                                        <Star size={14} /> Rate
-                                                    </button>
+                                                    req.ratingGiven ? (
+                                                        <span style={{
+                                                            padding: '0.5rem 0.875rem', borderRadius: '10px',
+                                                            background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.25)',
+                                                            color: '#fcd34d', display: 'flex', alignItems: 'center', gap: '0.35rem',
+                                                            fontSize: '0.8rem', fontWeight: '700'
+                                                        }}>
+                                                            <Star size={14} fill="#fbbf24" color="#fbbf24" /> Rated {req.ratingGiven}/5
+                                                        </span>
+                                                    ) : (
+                                                        <button onClick={() => setReviewModal({ targetUserId: req.travellerId, targetUserName: req.travellerName || 'Carrier', requestId: req.id })} style={{
+                                                            padding: '0.5rem 0.875rem', borderRadius: '10px',
+                                                            background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.3)',
+                                                            color: '#fcd34d', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem',
+                                                            fontSize: '0.8rem', fontWeight: '600', transition: 'all 0.2s'
+                                                        }}>
+                                                            <Star size={14} /> Rate
+                                                        </button>
+                                                    )
                                                 )}
 
                                                 {/* Cancel */}
@@ -309,7 +351,7 @@ export default function MyRequests() {
             </div>
 
             {activeChat && <ChatWindow requestId={activeChat.requestId} title={activeChat.title} onClose={() => setActiveChat(null)} />}
-            {reviewModal && <ReviewForm targetUserId={reviewModal.targetUserId} targetUserName={reviewModal.targetUserName} onClose={() => setReviewModal(null)} onSuccess={() => setReviewModal(null)} />}
+            {reviewModal && <ReviewForm targetUserId={reviewModal.targetUserId} targetUserName={reviewModal.targetUserName} requestId={reviewModal.requestId} onClose={() => setReviewModal(null)} onSuccess={() => { setReviewModal(null); fetchRequests(); }} />}
             {confirmModal && <ConfirmModal message={confirmModal.msg} onConfirm={confirmModal.onConfirm} onCancel={() => setConfirmModal(null)} />}
         </div>
     );

@@ -7,6 +7,7 @@ import PostRoute from './pages/PostRoute';
 import MyRoutes from './pages/MyRoutes';
 import MyRequests from './pages/MyRequests';
 import SearchRoutes from './pages/SearchRoutes';
+import Profile from './pages/Profile';
 
 import GlareHover from './components/GlareHover';
 import { Link } from 'react-router-dom';
@@ -264,6 +265,12 @@ function AppContent() {
           <Route path="/search-routes" element={
             <PrivateRoute>
               <SearchRoutes />
+            </PrivateRoute>
+          } />
+
+          <Route path="/profile" element={
+            <PrivateRoute>
+              <Profile />
             </PrivateRoute>
           } />
         </Routes>

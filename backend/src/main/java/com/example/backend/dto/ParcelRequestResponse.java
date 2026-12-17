@@ -15,7 +15,17 @@ public class ParcelRequestResponse {
     // Route/Traveller details
     private String travellerId;
     private String travellerName;
+    private Double travellerRating;
     private String origin;
     private String destination;
     private String travelDate;
+
+    // Two-step OTP verification
+    private String pickupOtp;
+    private String deliveryOtp;
+    private boolean pickupVerified;
+    private boolean deliveryVerified;
+
+    // Review status
+    private Integer ratingGiven;
 }

@@ -14,6 +14,7 @@ public class Review {
     private String reviewerId; // Who wrote the review
     private String reviewerName;
     private String targetUserId; // Who is being reviewed (Carrier or Sender)
+    private String requestId; // Associated parcel request ID
     private int rating; // 1-5
     private String comment;
     private Date timestamp;

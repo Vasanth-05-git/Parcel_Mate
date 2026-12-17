@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Search, Calendar, MapPin, Package, Star, ArrowRight, Truck, Wind, Train, Bus, Plane, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, Calendar, MapPin, Package, Star, ArrowRight, Truck, Wind, Train, Bus, Plane, X, ShieldAlert } from 'lucide-react';
 import StarRating from '../components/StarRating';
 
 const vehicleIcons = {
@@ -109,6 +110,14 @@ export default function SearchRoutes() {
     const [loading, setLoading] = useState(false);
     const [selectedRoute, setSelectedRoute] = useState(null);
     const [toast, setToast] = useState(null);
+    const [profileComplete, setProfileComplete] = useState(true);
+    const navigate = useNavigate();
+
+    useEffect(() => {
+        axios.get('http://localhost:8080/api/profile')
+            .then(res => setProfileComplete(!!res.data.profileComplete))
+            .catch(() => {});
+    }, []);
 
     const showToast = (msg, type = 'success') => {
         setToast({ msg, type });
@@ -134,8 +143,14 @@ export default function SearchRoutes() {
             await axios.post('http://localhost:8080/api/requests', { routeId, parcelDescription: desc });
             setSelectedRoute(null);
             showToast('Request sent successfully! 🎉');
-        } catch {
-            showToast('Failed to send request', 'error');
+        } catch (err) {
+            if (err.response?.status === 403 && err.response?.data?.profileIncomplete) {
+                setSelectedRoute(null);
+                setProfileComplete(false);
+                showToast('Please complete your profile and upload government ID proof first.', 'error');
+            } else {
+                showToast('Failed to send request', 'error');
+            }
         }
     };
 
@@ -174,6 +189,25 @@ export default function SearchRoutes() {
                 </div>
 
                 {/* Search Card */}
+                {!profileComplete && (
+                    <div style={{
+                        marginBottom: '1.5rem', padding: '1rem 1.25rem', borderRadius: '14px',
+                        background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)',
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#fcd34d', fontSize: '0.9rem', fontWeight: '600' }}>
+                            <ShieldAlert size={18} />
+                            Complete your profile & upload Government ID Proof to send parcels.
+                        </div>
+                        <button onClick={() => navigate('/profile')} style={{
+                            padding: '0.5rem 1rem', borderRadius: '10px', border: 'none', cursor: 'pointer',
+                            background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', fontWeight: '700', fontSize: '0.85rem'
+                        }}>
+                            Complete Profile
+                        </button>
+                    </div>
+                )}
+
                 <div style={{
                     background: 'rgba(255,255,255,0.04)', backdropFilter: 'blur(20px)',
                     border: '1px solid rgba(255,255,255,0.1)', borderRadius: '20px',
@@ -332,7 +366,13 @@ export default function SearchRoutes() {
                                                 </div>
 
                                                 <button
-                                                    onClick={() => setSelectedRoute(route)}
+                                                    onClick={() => {
+                                                        if (!profileComplete) {
+                                                            showToast('Complete your profile and upload Govt ID proof first.', 'error');
+                                                            return;
+                                                        }
+                                                        setSelectedRoute(route);
+                                                    }}
                                                     style={{
                                                         padding: '0.65rem 1.25rem', borderRadius: '10px',
                                                         background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',

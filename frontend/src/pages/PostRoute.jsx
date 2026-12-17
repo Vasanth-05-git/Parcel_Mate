@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Calendar, Truck, Wind, Train, Bus, Plane, Package, CheckCircle } from 'lucide-react';
+import { MapPin, Calendar, Truck, Wind, Train, Bus, Plane, Package, CheckCircle, ShieldAlert } from 'lucide-react';
 
 const vehicleOptions = [
     { value: 'Car', icon: Truck, label: 'Car', desc: 'Sedan/SUV' },
@@ -27,7 +27,14 @@ export default function PostRoute() {
     });
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
+    const [profileComplete, setProfileComplete] = useState(true);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        axios.get('http://localhost:8080/api/profile')
+            .then(res => setProfileComplete(!!res.data.profileComplete))
+            .catch(() => {});
+    }, []);
 
     const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
     const setVehicle = (v) => setFormData({ ...formData, vehicleType: v });
@@ -35,13 +42,24 @@ export default function PostRoute() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!profileComplete) {
+            alert('Please complete your profile and upload government ID proof before carrying parcels.');
+            navigate('/profile');
+            return;
+        }
         setLoading(true);
         try {
             await axios.post('http://localhost:8080/api/routes', formData);
             setSuccess(true);
             setTimeout(() => navigate('/my-routes'), 1800);
-        } catch {
-            alert('Failed to post route. Please try again.');
+        } catch (err) {
+            if (err.response?.status === 403 && err.response?.data?.profileIncomplete) {
+                setProfileComplete(false);
+                alert('Please complete your profile and upload government ID proof first.');
+                navigate('/profile');
+            } else {
+                alert('Failed to post route. Please try again.');
+            }
         } finally {
             setLoading(false);
         }
@@ -69,6 +87,25 @@ export default function PostRoute() {
                         Share your journey and help others send their parcels
                     </p>
                 </div>
+
+                {!profileComplete && (
+                    <div style={{
+                        marginBottom: '1.5rem', padding: '1rem 1.25rem', borderRadius: '14px',
+                        background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)',
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#fcd34d', fontSize: '0.9rem', fontWeight: '600' }}>
+                            <ShieldAlert size={18} />
+                            Complete your profile & upload Government ID Proof to carry parcels.
+                        </div>
+                        <button type="button" onClick={() => navigate('/profile')} style={{
+                            padding: '0.5rem 1rem', borderRadius: '10px', border: 'none', cursor: 'pointer',
+                            background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', fontWeight: '700', fontSize: '0.85rem'
+                        }}>
+                            Complete Profile
+                        </button>
+                    </div>
+                )}
 
                 {success ? (
                     <div style={{

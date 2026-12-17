@@ -13,5 +13,11 @@ public class ParcelRequest {
     private String senderId;
     private String senderName;
     private String parcelDescription;
-    private String status; // REQUESTED, ACCEPTED, REJECTED, PICKED_UP, DELIVERED
+    private String status; // REQUESTED, ACCEPTED, DECLINED, CANCELLED, PICKED_UP, DELIVERED
+
+    // Two-step OTP verification
+    private String pickupOtp;
+    private String deliveryOtp;
+    private boolean pickupVerified = false;
+    private boolean deliveryVerified = false;
 }

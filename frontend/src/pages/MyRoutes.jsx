@@ -23,6 +23,10 @@ export default function MyRoutes() {
     const [activeTracking, setActiveTracking] = useState({});
     const [wakeLock, setWakeLock] = useState(null);
     const [activeTab, setActiveTab] = useState('routes'); // 'routes' | 'inbox'
+    const [otpModal, setOtpModal] = useState(null); // { requestId, type: 'pickup' | 'delivery', senderName }
+    const [otpInput, setOtpInput] = useState('');
+    const [otpError, setOtpError] = useState('');
+    const [otpSubmitting, setOtpSubmitting] = useState(false);
 
     useEffect(() => {
         LocationService.connect();
@@ -73,7 +77,39 @@ export default function MyRoutes() {
             await axios.put(`http://localhost:8080/api/requests/${requestId}/update-status`, { status: newStatus });
             if (newStatus === 'DELIVERED') stopSharing(requestId);
             fetchData();
-        } catch { alert('Failed to update status'); }
+        } catch (err) {
+            const msg = typeof err.response?.data === 'string'
+                ? err.response.data
+                : err.response?.data?.message;
+            alert(msg || 'Failed to update status');
+        }
+    };
+
+    const handleOtpVerify = async (e) => {
+        e.preventDefault();
+        if (!otpInput.trim()) {
+            setOtpError('Please enter the 6-digit OTP');
+            return;
+        }
+        setOtpError('');
+        setOtpSubmitting(true);
+        try {
+            const endpoint = otpModal.type === 'pickup' ? 'verify-pickup' : 'verify-delivery';
+            await axios.post(`http://localhost:8080/api/requests/${otpModal.requestId}/${endpoint}`, { otp: otpInput.trim() });
+            if (otpModal.type === 'delivery') {
+                stopSharing(otpModal.requestId);
+            }
+            setOtpModal(null);
+            setOtpInput('');
+            fetchData();
+        } catch (err) {
+            const msg = typeof err.response?.data === 'string'
+                ? err.response.data
+                : err.response?.data?.message;
+            setOtpError(msg || 'Invalid OTP. Please try again.');
+        } finally {
+            setOtpSubmitting(false);
+        }
     };
 
     const toggleTracking = async (requestId) => {
@@ -299,18 +335,18 @@ export default function MyRoutes() {
                                                                         </div>
                                                                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                                                                             {req.status === 'ACCEPTED' && (
-                                                                                <button onClick={() => updateStatus(req.id, 'PICKED_UP')} style={{
+                                                                                <button onClick={() => { setOtpError(''); setOtpInput(''); setOtpModal({ requestId: req.id, type: 'pickup', senderName: req.senderName }); }} style={{
                                                                                     padding: '0.4rem 0.875rem', borderRadius: '8px',
                                                                                     background: 'rgba(139,92,246,0.2)', border: '1px solid rgba(139,92,246,0.4)',
                                                                                     color: '#c4b5fd', cursor: 'pointer', fontWeight: '600', fontSize: '0.8rem', transition: 'all 0.2s'
-                                                                                }}>📦 Pickup</button>
+                                                                                }}>🔐 Verify Pickup</button>
                                                                             )}
                                                                             {req.status === 'PICKED_UP' && (
-                                                                                <button onClick={() => updateStatus(req.id, 'DELIVERED')} style={{
+                                                                                <button onClick={() => { setOtpError(''); setOtpInput(''); setOtpModal({ requestId: req.id, type: 'delivery', senderName: req.senderName }); }} style={{
                                                                                     padding: '0.4rem 0.875rem', borderRadius: '8px',
                                                                                     background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.4)',
                                                                                     color: '#6ee7b7', cursor: 'pointer', fontWeight: '600', fontSize: '0.8rem', transition: 'all 0.2s'
-                                                                                }}>✅ Delivered</button>
+                                                                                }}>🔐 Verify Delivery</button>
                                                                             )}
                                                                             {(req.status === 'ACCEPTED' || req.status === 'PICKED_UP') && (
                                                                                 <button onClick={() => toggleTracking(req.id)} style={{
@@ -352,6 +388,71 @@ export default function MyRoutes() {
 
             {activeChat && (
                 <ChatWindow requestId={activeChat.requestId} title={activeChat.title} onClose={() => setActiveChat(null)} />
+            )}
+
+            {otpModal && (
+                <div style={{
+                    position: 'fixed', inset: 0, zIndex: 2000,
+                    background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem'
+                }}>
+                    <div style={{
+                        background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)',
+                        border: '1px solid rgba(255,255,255,0.15)', borderRadius: '20px',
+                        padding: '1.75rem', maxWidth: '400px', width: '100%',
+                        boxShadow: '0 25px 50px rgba(0,0,0,0.5)'
+                    }}>
+                        <h3 style={{ color: '#fff', fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.4rem' }}>
+                            {otpModal.type === 'pickup' ? 'Parcel Pickup OTP Verification' : 'Parcel Delivery OTP Verification'}
+                        </h3>
+                        <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.875rem', marginBottom: '1rem' }}>
+                            {otpModal.type === 'pickup'
+                                ? `Ask sender (${otpModal.senderName}) for the 6-digit Pickup OTP to confirm pickup.`
+                                : 'Ask the recipient for the 6-digit Delivery OTP to complete handover.'}
+                        </p>
+                        {otpError && (
+                            <div style={{
+                                background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.35)',
+                                color: '#fca5a5', padding: '0.6rem 0.8rem', borderRadius: '10px',
+                                fontSize: '0.85rem', marginBottom: '0.9rem'
+                            }}>
+                                {otpError}
+                            </div>
+                        )}
+                        <form onSubmit={handleOtpVerify}>
+                            <input
+                                type="text"
+                                maxLength={6}
+                                value={otpInput}
+                                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
+                                placeholder="Enter 6-digit OTP"
+                                autoFocus
+                                style={{
+                                    width: '100%', padding: '0.85rem', borderRadius: '12px',
+                                    background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.2)',
+                                    color: '#fff', fontSize: '1.2rem', letterSpacing: '0.35em', textAlign: 'center',
+                                    outline: 'none', marginBottom: '1.15rem'
+                                }}
+                            />
+                            <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                <button type="button" onClick={() => setOtpModal(null)} style={{
+                                    flex: 1, padding: '0.75rem', borderRadius: '10px',
+                                    background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)',
+                                    color: 'rgba(255,255,255,0.75)', fontWeight: '600', cursor: 'pointer'
+                                }}>
+                                    Cancel
+                                </button>
+                                <button type="submit" disabled={otpSubmitting} style={{
+                                    flex: 1, padding: '0.75rem', borderRadius: '10px', border: 'none',
+                                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                                    color: '#fff', fontWeight: '700', cursor: otpSubmitting ? 'not-allowed' : 'pointer'
+                                }}>
+                                    {otpSubmitting ? 'Verifying...' : 'Verify OTP'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             )}
         </div>
     );

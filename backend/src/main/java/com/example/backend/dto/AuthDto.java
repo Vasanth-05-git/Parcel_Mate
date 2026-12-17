@@ -23,12 +23,14 @@ public class AuthDto {
         private String email;
         private String name;
         private String id;
+        private boolean profileComplete;
         
-        public AuthResponse(String token, String id, String email, String name) {
+        public AuthResponse(String token, String id, String email, String name, boolean profileComplete) {
             this.token = token;
             this.id = id;
             this.email = email;
             this.name = name;
+            this.profileComplete = profileComplete;
         }
     }
 }

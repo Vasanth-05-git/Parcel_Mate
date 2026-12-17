@@ -47,6 +47,13 @@ export default function Navbar() {
                             <Link to="/my-routes" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: 'var(--text-main)' }}>
                                 My Routes
                             </Link>
+                            <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--text-main)' }}>
+                                <User size={16} />
+                                Profile
+                                {!user.profileComplete && (
+                                    <span title="Complete profile & ID verification" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }} />
+                                )}
+                            </Link>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                 <span style={{ fontSize: '0.875rem', fontWeight: '500' }}>Hi, {user.name}</span>
                                 <button onClick={handleLogout} className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.875rem' }}>

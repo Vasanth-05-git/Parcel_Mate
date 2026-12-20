@@ -1,9 +1,12 @@
 package com.example.backend.controller;
 
+import com.example.backend.model.IdentityVerification;
 import com.example.backend.model.ParcelRequest;
 import com.example.backend.model.Review;
 import com.example.backend.model.Route;
 import com.example.backend.model.User;
+import com.example.backend.model.VerificationStatus;
+import com.example.backend.repository.IdentityVerificationRepository;
 import com.example.backend.repository.ParcelRequestRepository;
 import com.example.backend.repository.ReviewRepository;
 import com.example.backend.repository.RouteRepository;
@@ -24,15 +27,18 @@ public class ProfileController {
     private final ParcelRequestRepository parcelRequestRepository;
     private final RouteRepository routeRepository;
     private final ReviewRepository reviewRepository;
+    private final IdentityVerificationRepository identityVerificationRepository;
 
     public ProfileController(UserRepository userRepository,
             ParcelRequestRepository parcelRequestRepository,
             RouteRepository routeRepository,
-            ReviewRepository reviewRepository) {
+            ReviewRepository reviewRepository,
+            IdentityVerificationRepository identityVerificationRepository) {
         this.userRepository = userRepository;
         this.parcelRequestRepository = parcelRequestRepository;
         this.routeRepository = routeRepository;
         this.reviewRepository = reviewRepository;
+        this.identityVerificationRepository = identityVerificationRepository;
     }
 
     @GetMapping
@@ -105,6 +111,11 @@ public class ProfileController {
 
         List<Review> reviewsReceived = reviewRepository.findByTargetUserId(user.getId());
 
+        IdentityVerification verification = identityVerificationRepository.findFirstByUserId(user.getId()).orElse(null);
+        VerificationStatus vStatus = verification != null && verification.getStatus() != null
+                ? verification.getStatus()
+                : (user.getVerificationStatus() != null ? user.getVerificationStatus() : VerificationStatus.NOT_VERIFIED);
+
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("id", user.getId());
         response.put("firstName", firstName != null ? firstName : "");
@@ -114,10 +125,14 @@ public class ProfileController {
         response.put("phone", user.getPhone() != null ? user.getPhone() : "");
         response.put("gender", user.getGender() != null ? user.getGender() : "");
         response.put("profilePhoto", user.getProfilePhoto() != null ? user.getProfilePhoto() : "");
-        response.put("aadhaarNumber", user.getAadhaarNumber() != null ? user.getAadhaarNumber() : "");
-        response.put("idProofUrl", user.getIdProofUrl() != null ? user.getIdProofUrl() : "");
-        response.put("idProofFileName", user.getIdProofFileName() != null ? user.getIdProofFileName() : "");
-        response.put("idVerified", user.isIdVerified());
+        response.put("idVerified", vStatus == VerificationStatus.VERIFIED);
+        response.put("verificationStatus", vStatus.name());
+        response.put("verificationMethod", verification != null ? verification.getMethod() : null);
+        response.put("maskedAadhaar", verification != null ? verification.getMaskedAadhaar() : null);
+        response.put("altIdType", verification != null ? verification.getAltIdType() : null);
+        response.put("altIdFileName", verification != null ? verification.getAltIdFileName() : null);
+        response.put("verifiedAt", verification != null ? verification.getVerifiedAt() : null);
+        response.put("verificationFailureReason", verification != null ? verification.getFailureReason() : null);
         response.put("profileComplete", user.isProfileComplete());
         response.put("averageRating", user.getAverageRating() != null ? user.getAverageRating() : 0.0);
         response.put("reviewCount", user.getReviewCount() != null ? user.getReviewCount() : 0);
@@ -133,52 +148,26 @@ public class ProfileController {
         User user = userRepository.findByEmail(auth.getName()).orElseThrow();
 
         String gender = payload.getOrDefault("gender", "").trim();
-        String aadhaarNumber = payload.getOrDefault("aadhaarNumber", "").trim();
         String profilePhoto = payload.get("profilePhoto");
-        String idProofUrl = payload.get("idProofUrl");
-        String idProofFileName = payload.get("idProofFileName");
 
-        // Keep existing name/phone from registration; allow optional update only if provided
-        String firstName = payload.getOrDefault("firstName", "").trim();
-        String lastName = payload.getOrDefault("lastName", "").trim();
-        String phone = payload.getOrDefault("phone", "").trim();
-
-        if (!firstName.isEmpty()) {
-            user.setFirstName(firstName);
-            user.setLastName(lastName);
-            user.setName((firstName + (lastName.isEmpty() ? "" : " " + lastName)).trim());
-        } else if ((user.getFirstName() == null || user.getFirstName().isBlank()) && user.getName() != null) {
+        // Keep existing name/phone from registration; allow optional fallback population only
+        if ((user.getFirstName() == null || user.getFirstName().isBlank()) && user.getName() != null) {
             String[] parts = user.getName().trim().split("\\s+", 2);
             user.setFirstName(parts[0]);
             user.setLastName(parts.length > 1 ? parts[1] : "");
         }
 
-        if (!phone.isEmpty()) {
-            user.setPhone(phone);
-        }
-
         if (!"Male".equalsIgnoreCase(gender) && !"Female".equalsIgnoreCase(gender)) {
             return ResponseEntity.badRequest().body("Gender must be Male or Female.");
         }
-        if (user.getPhone() == null || user.getPhone().isBlank()) {
-            return ResponseEntity.badRequest().body("Phone number is missing on your account.");
-        }
-        if (!aadhaarNumber.matches("\\d{12}")) {
-            return ResponseEntity.badRequest().body("Aadhaar number must be a valid 12-digit number.");
-        }
 
         user.setGender("Male".equalsIgnoreCase(gender) ? "Male" : "Female");
-        user.setAadhaarNumber(aadhaarNumber);
 
         if (profilePhoto != null && !profilePhoto.isBlank()) {
             user.setProfilePhoto(profilePhoto);
         }
-        if (idProofUrl != null && !idProofUrl.isBlank()) {
-            user.setIdProofUrl(idProofUrl);
-            user.setIdProofFileName(idProofFileName != null ? idProofFileName : "Government_ID_Proof");
-            user.setIdVerified(true);
-        }
 
+        // Users cannot modify verification status, idVerified, or Aadhaar metadata via /api/profile
         userRepository.save(user);
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -186,6 +175,8 @@ public class ProfileController {
         result.put("name", user.getName());
         result.put("profileComplete", user.isProfileComplete());
         result.put("idVerified", user.isIdVerified());
+        result.put("verificationStatus",
+                user.getVerificationStatus() != null ? user.getVerificationStatus().name() : VerificationStatus.NOT_VERIFIED.name());
         return ResponseEntity.ok(result);
     }
 }

@@ -26,19 +26,20 @@ public class User {
     private String gender; // "Male" or "Female"
     private String profilePhoto; // Base64 data URL or URL
     private String aadhaarNumber;
-    private String idProofUrl; // Base64 data URL or stored file reference
+    private String idProofUrl; // Deprecated legacy field — not populated by new e-KYC flow
     private String idProofFileName;
     private boolean idVerified = false;
+    private VerificationStatus verificationStatus = VerificationStatus.NOT_VERIFIED;
     private boolean emailVerified = false;
     private boolean phoneVerified = false;
 
     public boolean isProfileComplete() {
         boolean hasName = (firstName != null && !firstName.isBlank()) || (name != null && !name.isBlank());
+        boolean verified = (verificationStatus == VerificationStatus.VERIFIED) || idVerified;
         return hasName
                 && gender != null && !gender.isBlank()
                 && phone != null && !phone.isBlank()
-                && aadhaarNumber != null && !aadhaarNumber.isBlank()
                 && profilePhoto != null && !profilePhoto.isBlank()
-                && idProofUrl != null && !idProofUrl.isBlank();
+                && verified;
     }
 }

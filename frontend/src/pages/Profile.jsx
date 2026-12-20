@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { User, ShieldCheck, AlertTriangle, Upload, Star, MapPin, Package, ArrowRight, Camera, CheckCircle } from 'lucide-react';
+import { User, ShieldCheck, AlertTriangle, Upload, Star, MapPin, Package, ArrowRight, Camera, CheckCircle, LogOut } from 'lucide-react';
 
 export default function Profile() {
-    const { user, updateUser } = useAuth();
+    const { user, updateUser, logout } = useAuth();
+    const navigate = useNavigate();
+
+    const handleLogout = () => {
+        logout();
+        navigate('/login');
+    };
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState(null);
@@ -280,6 +287,26 @@ export default function Profile() {
                             )}
                         </div>
                     </div>
+                    <button
+                        type="button"
+                        onClick={handleLogout}
+                        style={{
+                            marginLeft: 'auto',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.45rem',
+                            padding: '0.6rem 1.1rem',
+                            borderRadius: '10px',
+                            background: 'rgba(239,68,68,0.15)',
+                            border: '1px solid rgba(239,68,68,0.35)',
+                            color: '#fca5a5',
+                            fontWeight: '700',
+                            fontSize: '0.875rem',
+                            cursor: 'pointer',
+                        }}
+                    >
+                        <LogOut size={16} /> Logout
+                    </button>
                 </div>
 
                 {message && (

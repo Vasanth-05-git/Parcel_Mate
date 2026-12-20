@@ -6,6 +6,7 @@ import com.example.backend.model.User;
 import com.example.backend.repository.RegistrationOtpRepository;
 import com.example.backend.repository.UserRepository;
 import com.example.backend.security.JwtUtil;
+import com.example.backend.service.OtpDeliveryService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -30,17 +31,20 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
+    private final OtpDeliveryService otpDeliveryService;
     private final SecureRandom random = new SecureRandom();
 
     public AuthController(UserRepository userRepository,
             RegistrationOtpRepository registrationOtpRepository,
             PasswordEncoder passwordEncoder,
-            AuthenticationManager authenticationManager, JwtUtil jwtUtil) {
+            AuthenticationManager authenticationManager, JwtUtil jwtUtil,
+            OtpDeliveryService otpDeliveryService) {
         this.userRepository = userRepository;
         this.registrationOtpRepository = registrationOtpRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
+        this.otpDeliveryService = otpDeliveryService;
     }
 
     private String generateOtp() {
@@ -50,73 +54,63 @@ public class AuthController {
     @PostMapping("/send-registration-otps")
     public ResponseEntity<?> sendRegistrationOtps(@RequestBody Map<String, String> payload) {
         String email = payload.getOrDefault("email", "").trim();
-        String phone = payload.getOrDefault("phone", "").trim();
 
-        if (email.isEmpty() || phone.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Both email address and phone number are required."));
+        if (email.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Email address is required."));
         }
         if (userRepository.existsByEmail(email)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Error: Email is already in use!"));
         }
 
         String emailOtp = generateOtp();
-        String phoneOtp = generateOtp();
 
-        RegistrationOtp otpRecord = registrationOtpRepository.findByEmailAndPhone(email, phone)
+        RegistrationOtp otpRecord = registrationOtpRepository.findFirstByEmail(email)
                 .orElse(new RegistrationOtp());
         otpRecord.setEmail(email);
-        otpRecord.setPhone(phone);
         otpRecord.setEmailOtp(emailOtp);
-        otpRecord.setPhoneOtp(phoneOtp);
         otpRecord.setEmailVerified(false);
-        otpRecord.setPhoneVerified(false);
         otpRecord.setExpiresAt(new Date(System.currentTimeMillis() + 10 * 60 * 1000)); // 10 minutes
         registrationOtpRepository.save(otpRecord);
 
-        // Log OTPs for local/dev testing when external email/SMS providers are not configured
-        System.out.println("[EMAIL OTP] To " + email + ": " + emailOtp);
-        System.out.println("[PHONE OTP] To " + phone + ": " + phoneOtp);
+        boolean emailSent = otpDeliveryService.sendEmailOtp(email, emailOtp);
 
         Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("message", "Separate OTPs have been sent to your email address and phone number.");
-        resp.put("devEmailOtp", emailOtp);
-        resp.put("devPhoneOtp", phoneOtp);
+        resp.put("message", emailSent
+                ? "Verification OTP has been sent to your email address."
+                : "OTP generated (check backend console — SMTP failed to send).");
+        resp.put("emailSent", emailSent);
+        if (!emailSent) {
+            resp.put("devEmailOtp", emailOtp);
+        }
         return ResponseEntity.ok(resp);
     }
 
     @PostMapping("/verify-registration-otps")
     public ResponseEntity<?> verifyRegistrationOtps(@RequestBody Map<String, String> payload) {
         String email = payload.getOrDefault("email", "").trim();
-        String phone = payload.getOrDefault("phone", "").trim();
         String emailOtp = payload.getOrDefault("emailOtp", "").trim();
-        String phoneOtp = payload.getOrDefault("phoneOtp", "").trim();
 
-        if (email.isEmpty() || phone.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Email and phone are required."));
+        if (email.isEmpty() || emailOtp.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Email and Email OTP are required."));
         }
 
-        RegistrationOtp otpRecord = registrationOtpRepository.findByEmailAndPhone(email, phone).orElse(null);
+        RegistrationOtp otpRecord = registrationOtpRepository.findFirstByEmail(email).orElse(null);
         if (otpRecord == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "No OTP request found. Please send OTPs first."));
+            return ResponseEntity.badRequest().body(Map.of("message", "No OTP request found. Please send the OTP first."));
         }
         if (otpRecord.getExpiresAt() == null || otpRecord.getExpiresAt().before(new Date())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "OTPs have expired. Please request new OTPs."));
+            return ResponseEntity.badRequest().body(Map.of("message", "OTP has expired. Please request a new OTP."));
         }
         if (!emailOtp.equals(otpRecord.getEmailOtp())) {
             return ResponseEntity.badRequest().body(Map.of("message", "Invalid Email OTP. Please check and try again."));
         }
-        if (!phoneOtp.equals(otpRecord.getPhoneOtp())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid Phone OTP. Please check and try again."));
-        }
 
         otpRecord.setEmailVerified(true);
-        otpRecord.setPhoneVerified(true);
         registrationOtpRepository.save(otpRecord);
 
         return ResponseEntity.ok(Map.of(
-                "message", "Email and phone number verified successfully!",
-                "emailVerified", true,
-                "phoneVerified", true));
+                "message", "Email verified successfully!",
+                "emailVerified", true));
     }
 
     @PostMapping("/register")
@@ -127,11 +121,14 @@ public class AuthController {
         if (userRepository.existsByEmail(email)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Error: Email is already in use!"));
         }
+        if (!phone.isEmpty() && userRepository.existsByPhone(phone)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "This mobile number is already registered."));
+        }
 
-        RegistrationOtp otpRecord = registrationOtpRepository.findByEmailAndPhone(email, phone).orElse(null);
-        if (otpRecord == null || !otpRecord.isEmailVerified() || !otpRecord.isPhoneVerified()) {
+        RegistrationOtp otpRecord = registrationOtpRepository.findFirstByEmail(email).orElse(null);
+        if (otpRecord == null || !otpRecord.isEmailVerified()) {
             return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Please verify both your email address and phone number with OTPs before completing registration."));
+                    "message", "Please verify your email address with OTP before completing registration."));
         }
         if (otpRecord.getExpiresAt() == null || otpRecord.getExpiresAt().before(new Date())) {
             return ResponseEntity.badRequest().body(Map.of("message", "OTP verification expired. Please verify again."));
@@ -149,7 +146,7 @@ public class AuthController {
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setRoles(Collections.emptyList());
         user.setEmailVerified(true);
-        user.setPhoneVerified(true);
+        user.setPhoneVerified(false);
 
         userRepository.save(user);
         registrationOtpRepository.deleteByEmail(email);

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Calendar, Truck, Wind, Train, Bus, Plane, Package, CheckCircle, ShieldAlert } from 'lucide-react';
+import { MapPin, Calendar, Clock, Truck, Wind, Train, Bus, Plane, Package, CheckCircle, ShieldAlert } from 'lucide-react';
 
 const vehicleOptions = [
     { value: 'Car', icon: Truck, label: 'Car', desc: 'Sedan/SUV' },
@@ -22,6 +22,7 @@ export default function PostRoute() {
         originCity: '',
         destinationCity: '',
         travelDate: '',
+        travelTime: '',
         vehicleType: 'Car',
         capacity: 'Small (Envelopes/Keys)',
     });
@@ -149,12 +150,26 @@ export default function PostRoute() {
                                     </div>
                                 ))}
                             </div>
-                            <div>
+                            <div style={{ marginBottom: '1rem' }}>
                                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '700', color: 'rgba(255,255,255,0.4)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Date of Travel</label>
                                 <div style={{ position: 'relative' }}>
                                     <Calendar size={14} style={{ position: 'absolute', top: '50%', left: '0.875rem', transform: 'translateY(-50%)', color: 'rgba(16,185,129,0.6)', pointerEvents: 'none', zIndex: 1 }} />
                                     <input
                                         type="date" name="travelDate" value={formData.travelDate} onChange={handleChange} required
+                                        style={{
+                                            width: '100%', padding: '0.75rem 0.875rem 0.75rem 2.25rem',
+                                            background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+                                            borderRadius: '12px', color: '#fff', fontSize: '0.9rem', outline: 'none', colorScheme: 'dark'
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '700', color: 'rgba(255,255,255,0.4)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Start Time</label>
+                                <div style={{ position: 'relative' }}>
+                                    <Clock size={14} style={{ position: 'absolute', top: '50%', left: '0.875rem', transform: 'translateY(-50%)', color: 'rgba(16,185,129,0.6)', pointerEvents: 'none', zIndex: 1 }} />
+                                    <input
+                                        type="time" name="travelTime" value={formData.travelTime} onChange={handleChange} required
                                         style={{
                                             width: '100%', padding: '0.75rem 0.875rem 0.75rem 2.25rem',
                                             background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',

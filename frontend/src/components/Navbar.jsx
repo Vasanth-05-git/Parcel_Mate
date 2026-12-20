@@ -1,19 +1,13 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Truck, Package, LogOut, User, Menu, X } from 'lucide-react';
+import { User } from 'lucide-react';
 import { useState } from 'react';
 import logo from '../assets/parcelmate_logo_transparent.png';
 import GlareHover from './GlareHover';
 
 export default function Navbar() {
-    const { user, logout } = useAuth();
-    const navigate = useNavigate();
+    const { user } = useAuth();
     const [isOpen, setIsOpen] = useState(false);
-
-    const handleLogout = () => {
-        logout();
-        navigate('/login');
-    };
 
     return (
         <nav style={{
@@ -56,9 +50,6 @@ export default function Navbar() {
                             </Link>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                 <span style={{ fontSize: '0.875rem', fontWeight: '500' }}>Hi, {user.name}</span>
-                                <button onClick={handleLogout} className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.875rem' }}>
-                                    <LogOut size={16} />
-                                </button>
                             </div>
                         </>
                     ) : (

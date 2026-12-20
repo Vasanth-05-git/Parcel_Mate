@@ -6,6 +6,6 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import java.util.Optional;
 
 public interface RegistrationOtpRepository extends MongoRepository<RegistrationOtp, String> {
-    Optional<RegistrationOtp> findByEmailAndPhone(String email, String phone);
+    Optional<RegistrationOtp> findFirstByEmail(String email);
     void deleteByEmail(String email);
 }

@@ -17,6 +17,7 @@ public class Route {
     private String originCity;
     private String destinationCity;
     private Date travelDate;
+    private String travelTime; // e.g. "09:30"
     private String vehicleType;
     private String capacity; // small, medium, large
     private String status; // OPEN, FULL, COMPLETED

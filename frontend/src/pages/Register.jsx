@@ -13,11 +13,10 @@ export default function Register() {
         confirmPassword: ''
     });
     const [emailOtp, setEmailOtp] = useState('');
-    const [phoneOtp, setPhoneOtp] = useState('');
-    const [otpsSent, setOtpsSent] = useState(false);
-    const [otpsVerified, setOtpsVerified] = useState(false);
-    const [sendingOtps, setSendingOtps] = useState(false);
-    const [verifyingOtps, setVerifyingOtps] = useState(false);
+    const [otpSent, setOtpSent] = useState(false);
+    const [emailVerified, setEmailVerified] = useState(false);
+    const [sendingOtp, setSendingOtp] = useState(false);
+    const [verifyingOtp, setVerifyingOtp] = useState(false);
     const [devOtpHint, setDevOtpHint] = useState(null);
     const [error, setError] = useState('');
     const [info, setInfo] = useState('');
@@ -27,61 +26,70 @@ export default function Register() {
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData({ ...formData, [name]: value });
-        if (name === 'email' || name === 'phone') {
-            setOtpsSent(false);
-            setOtpsVerified(false);
+        if (name === 'email') {
+            setOtpSent(false);
+            setEmailVerified(false);
             setEmailOtp('');
-            setPhoneOtp('');
             setDevOtpHint(null);
         }
     };
 
-    const handleSendOtps = async () => {
+    const extractErrorMessage = (err, fallback) => {
+        if (!err?.response) {
+            return 'Cannot reach backend at http://localhost:8080. Please start the Spring Boot backend.';
+        }
+        const status = err.response.status;
+        if (status === 404) {
+            return 'OTP endpoint not found (404). Please restart the Spring Boot backend.';
+        }
+        const data = err.response.data;
+        if (typeof data === 'string') return data;
+        if (data?.message) return data.message;
+        if (data?.error) return `${data.error} (${status})`;
+        return fallback;
+    };
+
+    const handleSendOtp = async () => {
         setError('');
         setInfo('');
-        if (!formData.email.trim() || !formData.phone.trim()) {
-            return setError('Please enter both your email address and mobile number first.');
+        if (!formData.email.trim()) {
+            return setError('Please enter your email address first.');
         }
-        setSendingOtps(true);
+        setSendingOtp(true);
         try {
             const res = await axios.post('http://localhost:8080/api/auth/send-registration-otps', {
                 email: formData.email.trim(),
-                phone: formData.phone.trim(),
             });
-            setOtpsSent(true);
-            setOtpsVerified(false);
-            setInfo(res.data.message || 'Separate OTPs sent to your email and phone.');
-            if (res.data.devEmailOtp || res.data.devPhoneOtp) {
-                setDevOtpHint({ email: res.data.devEmailOtp, phone: res.data.devPhoneOtp });
-            }
+            setOtpSent(true);
+            setEmailVerified(false);
+            setInfo(res.data.message || 'Verification OTP sent to your email address.');
+            setDevOtpHint(res.data.devEmailOtp || null);
         } catch (err) {
-            setError(err.response?.data?.message || err.response?.data || 'Failed to send OTPs.');
+            setError(extractErrorMessage(err, 'Failed to send Email OTP.'));
         } finally {
-            setSendingOtps(false);
+            setSendingOtp(false);
         }
     };
 
-    const handleVerifyOtps = async () => {
+    const handleVerifyOtp = async () => {
         setError('');
         setInfo('');
-        if (!emailOtp.trim() || !phoneOtp.trim()) {
-            return setError('Please enter both the Email OTP and Phone OTP.');
+        if (!emailOtp.trim()) {
+            return setError('Please enter the 6-digit Email OTP.');
         }
-        setVerifyingOtps(true);
+        setVerifyingOtp(true);
         try {
             const res = await axios.post('http://localhost:8080/api/auth/verify-registration-otps', {
                 email: formData.email.trim(),
-                phone: formData.phone.trim(),
                 emailOtp: emailOtp.trim(),
-                phoneOtp: phoneOtp.trim(),
             });
-            setOtpsVerified(true);
-            setInfo(res.data.message || 'Email and phone verified!');
+            setEmailVerified(true);
+            setInfo(res.data.message || 'Email verified successfully!');
         } catch (err) {
-            setOtpsVerified(false);
-            setError(err.response?.data?.message || err.response?.data || 'OTP verification failed.');
+            setEmailVerified(false);
+            setError(extractErrorMessage(err, 'Email OTP verification failed.'));
         } finally {
-            setVerifyingOtps(false);
+            setVerifyingOtp(false);
         }
     };
 
@@ -92,8 +100,8 @@ export default function Register() {
         if (formData.password !== formData.confirmPassword) {
             return setError('Passwords do not match');
         }
-        if (!otpsVerified) {
-            return setError('Please verify both your email address and phone number with OTPs before registering.');
+        if (!emailVerified) {
+            return setError('Please verify your email address with OTP before registering.');
         }
 
         const res = await register(formData.name, formData.email, formData.password, formData.phone);
@@ -181,28 +189,23 @@ export default function Register() {
                             <input type="email" name="email" value={formData.email} onChange={handleChange} required style={inputStyle} />
                         </div>
 
-                        <div style={{ marginBottom: '0.9rem' }}>
-                            <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.35rem', color: '#fff' }}>Enter Mobile Number</label>
-                            <input type="tel" name="phone" value={formData.phone} onChange={handleChange} required style={inputStyle} />
-                        </div>
-
-                        {/* Email & Phone OTP Verification Section */}
+                        {/* Email OTP Verification Section */}
                         <div style={{
                             marginBottom: '1rem',
                             padding: '0.9rem',
                             borderRadius: '8px',
                             background: 'rgba(255,255,255,0.06)',
-                            border: otpsVerified ? '1px solid rgba(16,185,129,0.5)' : '1px solid rgba(255,255,255,0.18)',
+                            border: emailVerified ? '1px solid rgba(16,185,129,0.5)' : '1px solid rgba(255,255,255,0.18)',
                         }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: otpsSent ? '0.75rem' : '0', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                <span style={{ fontSize: '0.85rem', fontWeight: '600', color: otpsVerified ? '#6ee7b7' : '#fff', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    {otpsVerified ? <><CheckCircle size={15} /> Email & Phone Verified</> : <><ShieldCheck size={15} /> Verify Email & Phone via OTP</>}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: otpSent && !emailVerified ? '0.75rem' : '0', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '0.85rem', fontWeight: '600', color: emailVerified ? '#6ee7b7' : '#fff', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    {emailVerified ? <><CheckCircle size={15} /> Email Verified</> : <><ShieldCheck size={15} /> Verify Email via OTP</>}
                                 </span>
-                                {!otpsVerified && (
+                                {!emailVerified && (
                                     <button
                                         type="button"
-                                        onClick={handleSendOtps}
-                                        disabled={sendingOtps}
+                                        onClick={handleSendOtp}
+                                        disabled={sendingOtp}
                                         style={{
                                             padding: '0.45rem 0.85rem',
                                             borderRadius: '6px',
@@ -211,19 +214,19 @@ export default function Register() {
                                             color: '#fff',
                                             fontSize: '0.8rem',
                                             fontWeight: '600',
-                                            cursor: sendingOtps ? 'not-allowed' : 'pointer'
+                                            cursor: sendingOtp ? 'not-allowed' : 'pointer'
                                         }}
                                     >
-                                        {sendingOtps ? 'Sending...' : otpsSent ? 'Resend OTPs' : 'Send OTPs'}
+                                        {sendingOtp ? 'Sending...' : otpSent ? 'Resend OTP' : 'Send OTP'}
                                     </button>
                                 )}
                             </div>
 
-                            {otpsSent && !otpsVerified && (
+                            {otpSent && !emailVerified && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                                     {devOtpHint && (
                                         <div style={{ fontSize: '0.75rem', color: '#fcd34d', background: 'rgba(245,158,11,0.15)', padding: '0.45rem 0.65rem', borderRadius: '6px' }}>
-                                            Dev OTPs — Email: <strong>{devOtpHint.email}</strong> | Phone: <strong>{devOtpHint.phone}</strong>
+                                            Dev Email OTP: <strong>{devOtpHint}</strong>
                                         </div>
                                     )}
                                     <input
@@ -234,18 +237,10 @@ export default function Register() {
                                         onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ''))}
                                         style={inputStyle}
                                     />
-                                    <input
-                                        type="text"
-                                        maxLength={6}
-                                        placeholder="Enter 6-digit Phone OTP"
-                                        value={phoneOtp}
-                                        onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, ''))}
-                                        style={inputStyle}
-                                    />
                                     <button
                                         type="button"
-                                        onClick={handleVerifyOtps}
-                                        disabled={verifyingOtps}
+                                        onClick={handleVerifyOtp}
+                                        disabled={verifyingOtp}
                                         style={{
                                             padding: '0.6rem',
                                             borderRadius: '6px',
@@ -254,13 +249,18 @@ export default function Register() {
                                             color: '#fff',
                                             fontWeight: '600',
                                             fontSize: '0.85rem',
-                                            cursor: verifyingOtps ? 'not-allowed' : 'pointer'
+                                            cursor: verifyingOtp ? 'not-allowed' : 'pointer'
                                         }}
                                     >
-                                        {verifyingOtps ? 'Verifying...' : 'Verify Both OTPs'}
+                                        {verifyingOtp ? 'Verifying...' : 'Verify Email OTP'}
                                     </button>
                                 </div>
                             )}
+                        </div>
+
+                        <div style={{ marginBottom: '0.9rem' }}>
+                            <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.35rem', color: '#fff' }}>Enter Mobile Number</label>
+                            <input type="tel" name="phone" value={formData.phone} onChange={handleChange} required style={inputStyle} />
                         </div>
 
                         <div style={{ marginBottom: '0.9rem' }}>
@@ -275,23 +275,23 @@ export default function Register() {
 
                         <button
                             type="submit"
-                            disabled={!otpsVerified}
+                            disabled={!emailVerified}
                             style={{
                                 width: '100%',
-                                backgroundColor: otpsVerified ? '#1c2c69ff' : 'rgba(28, 44, 105, 0.45)',
+                                backgroundColor: emailVerified ? '#1c2c69ff' : 'rgba(28, 44, 105, 0.45)',
                                 boxShadow: 'inset 4px 4px 10px rgba(0,0,0,0.3)',
-                                color: otpsVerified ? '#ffffff' : 'rgba(255,255,255,0.55)',
+                                color: emailVerified ? '#ffffff' : 'rgba(255,255,255,0.55)',
                                 fontWeight: '500',
                                 padding: '0.9rem',
                                 borderRadius: '4px',
                                 border: 'none',
                                 fontSize: '1rem',
-                                cursor: otpsVerified ? 'pointer' : 'not-allowed',
+                                cursor: emailVerified ? 'pointer' : 'not-allowed',
                                 marginTop: '0.25rem',
                                 transition: 'background-color 0.2s'
                             }}
                         >
-                            {otpsVerified ? 'Register' : 'Verify Email & Phone to Register'}
+                            {emailVerified ? 'Register' : 'Verify Email to Register'}
                         </button>
                     </form>
 
